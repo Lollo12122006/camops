@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CAM OPS">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>CAM OPS</title>
+<link rel="stylesheet" href="style.css?v=1797724155">
+</head>
+<body>
+
+<!-- HOME -->
+<section id="home" class="screen active menu-bg">
+  <div class="home-wrap">
+    <div class="brand">
+      <svg class="brand-icon" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="22" fill="none" stroke="#ff5a36" stroke-width="4"/>
+        <circle cx="32" cy="32" r="4" fill="#ff5a36"/>
+        <path d="M32 2v14M32 48v14M2 32h14M48 32h14" stroke="#e8ecf1" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+      <h1 class="logo">CAM<span>OPS</span></h1>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span>Nome operatore</span>
+        <input id="nameInput" maxlength="12" placeholder="Giocatore" autocomplete="off">
+      </label>
+      <div class="field">
+        <span>Round</span>
+        <div class="seg" id="segRounds">
+          <button data-v="1">1</button><button data-v="3">3</button><button data-v="5">5</button><button data-v="7">7</button>
+        </div>
+      </div>
+      <div class="field">
+        <span>Vita per round</span>
+        <div class="seg" id="segHp">
+          <button data-v="100">100</button><button data-v="150">150</button><button data-v="200">200</button><button data-v="300">300</button>
+        </div>
+      </div>
+      <button id="btnCreate" class="btn primary">＋ Crea partita</button>
+      <div class="sep"><span>oppure entra con un codice</span></div>
+      <div class="join-row">
+        <input id="codeInput" maxlength="4" placeholder="CODICE" autocomplete="off" autocapitalize="characters">
+        <button id="btnJoin" class="btn">Entra ›</button>
+      </div>
+    </div>
+
+    <button id="btnTraining" class="btn ghost">◎ Allenamento da solo</button>
+    <p id="homeMsg" class="msg"></p>
+    <p id="iosHint" class="hint" hidden>Per lo <b>schermo intero</b> su iPhone: apri il link in Safari → tasto Condividi → <b>Aggiungi alla schermata Home</b>, poi avvia CAM OPS dall'icona.</p>
+  </div>
+</section>
+
+<!-- LOBBY -->
+<section id="lobby" class="screen menu-bg">
+  <div class="home-wrap center">
+    <p class="tag">Codice partita</p>
+    <div id="lobbyCode" class="big-code">----</div>
+    <p id="lobbyCfg" class="tag"></p>
+    <p id="lobbyMsg" class="msg">Fallo inserire al tuo amico</p>
+    <div class="radar"><i></i></div>
+    <button id="btnLobbyBack" class="btn ghost">Annulla</button>
+  </div>
+</section>
+
+<!-- GIOCO -->
+<section id="game" class="screen">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+  <div id="vignette"></div>
+  <div id="hitFlash"></div>
+  <div id="muzzle"></div>
+
+  <div class="hud-top">
+    <div class="bar-box me">
+      <div class="bar-label"><span id="meName">TU</span><b id="meHpTxt">100</b></div>
+      <div class="bar"><div id="meHp" class="fill"></div></div>
+    </div>
+    <div class="scorebox">
+      <div id="score">0<i>-</i>0</div>
+      <div class="sub"><i id="netDot"></i><span id="roundTxt"></span></div>
+    </div>
+    <div class="bar-box enemy">
+      <div class="bar-label"><span id="enemyName">NEMICO</span><b id="enemyHpTxt">100</b></div>
+      <div class="bar"><div id="enemyHp" class="fill"></div></div>
+    </div>
+  </div>
+  <button id="btnMenu" class="icon-btn" aria-label="Menu"><i></i><i></i><i></i></button>
+  <div id="netMsg"></div>
+  <div id="legend"><span><i class="h"></i>Testa -34</span><span><i class="t"></i>Busto -20</span><span><i class="l"></i>Arti -12</span></div>
+
+  <canvas id="gun3d"></canvas>
+  <svg id="gun" viewBox="0 0 300 640" aria-hidden="true">
+    <defs>
+      <filter id="fMetal" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="7" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .09 0" result="g"/>
+        <feComposite in="g" in2="SourceGraphic" operator="in" result="gm"/>
+        <feMerge><feMergeNode in="SourceGraphic"/><feMergeNode in="gm"/></feMerge>
+      </filter>
+      <filter id="fBevel" x="-5%" y="-5%" width="110%" height="110%">
+        <feGaussianBlur in="SourceAlpha" stdDeviation="2.2" result="b"/>
+        <feSpecularLighting in="b" surfaceScale="3.5" specularConstant=".55" specularExponent="22" lighting-color="#fff" result="s">
+          <fePointLight x="40" y="-160" z="260"/>
+        </feSpecularLighting>
+        <feComposite in="s" in2="SourceAlpha" operator="in" result="s2"/>
+        <feComposite in="SourceGraphic" in2="s2" operator="arithmetic" k1="0" k2="1" k3="1" k4="0"/>
+      </filter>
+      <linearGradient id="gRec" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#3d424a"/><stop offset=".08" stop-color="#2a2e34"/>
+        <stop offset=".35" stop-color="#1b1e22"/><stop offset=".62" stop-color="#16181b"/>
+        <stop offset=".9" stop-color="#25292e"/><stop offset="1" stop-color="#0b0c0e"/>
+      </linearGradient>
+      <linearGradient id="gShade" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="rgba(0,0,0,0)"/><stop offset=".7" stop-color="rgba(0,0,0,.25)"/><stop offset="1" stop-color="rgba(0,0,0,.6)"/>
+      </linearGradient>
+      <linearGradient id="gRail" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#4a5058"/><stop offset=".5" stop-color="#2a2e34"/><stop offset="1" stop-color="#16181b"/>
+      </linearGradient>
+      <linearGradient id="gHous" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#5a616b"/><stop offset=".25" stop-color="#2f343a"/><stop offset=".7" stop-color="#1a1d21"/><stop offset="1" stop-color="#0c0d0f"/>
+      </linearGradient>
+      <linearGradient id="gHousTop" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#6e7680"/><stop offset="1" stop-color="#2c3137"/>
+      </linearGradient>
+      <radialGradient id="gLens" cx=".3" cy=".22" r="1">
+        <stop offset="0" stop-color="rgba(200,235,255,.16)"/><stop offset=".55" stop-color="rgba(120,170,210,.05)"/>
+        <stop offset=".85" stop-color="rgba(120,60,160,.14)"/><stop offset="1" stop-color="rgba(40,140,110,.28)"/>
+      </radialGradient>
+      <linearGradient id="gCoat" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="rgba(255,170,60,.0)"/><stop offset=".8" stop-color="rgba(255,170,60,.0)"/><stop offset="1" stop-color="rgba(255,150,40,.35)"/>
+      </linearGradient>
+      <radialGradient id="gScrew" cx=".35" cy=".3" r=".8">
+        <stop offset="0" stop-color="#7a828c"/><stop offset=".6" stop-color="#2a2e33"/><stop offset="1" stop-color="#0d0e10"/>
+      </radialGradient>
+      <linearGradient id="gHandle" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#3a3f46"/><stop offset="1" stop-color="#121417"/>
+      </linearGradient>
+    </defs>
+
+    <!-- castello superiore -->
+    <g filter="url(#fBevel)">
+      <path d="M100 150 L200 150 L300 640 L0 640 Z" fill="url(#gRec)" filter="url(#fMetal)"/>
+    </g>
+    <path d="M100 150 L200 150 L300 640 L0 640 Z" fill="url(#gShade)"/>
+    <path d="M100 150 L112 150 L22 640 L0 640 Z" fill="rgba(255,255,255,.06)"/>
+    <path d="M188 150 L200 150 L300 640 L282 640 Z" fill="rgba(0,0,0,.35)"/>
+    <!-- spigoli lucidi (usura) -->
+    <path d="M101 152 L2 638" stroke="rgba(190,200,210,.28)" stroke-width="1.5"/>
+    <path d="M199 152 L298 638" stroke="rgba(190,200,210,.12)" stroke-width="1.2"/>
+
+    <!-- finestra di espulsione con sportello aperto e deflettore -->
+    <path d="M207 262 L229 262 L247 356 L222 356 Z" fill="#050506"/>
+    <path d="M211 268 L226 268 L240 348 L224 348 Z" fill="#1a1c1f" opacity=".8"/>
+    <path d="M229 262 L240 262 L260 356 L247 356 Z" fill="#2b2f35" filter="url(#fBevel)"/>
+    <path d="M216 236 Q238 238 244 258 L234 260 Q230 246 214 246 Z" fill="#23272c" filter="url(#fBevel)"/>
+    <!-- assistenza di chiusura -->
+    <g transform="translate(250 404)" filter="url(#fBevel)">
+      <ellipse cx="0" cy="0" rx="14" ry="22" fill="#1e2125"/>
+      <ellipse cx="0" cy="0" rx="9" ry="15" fill="#2b2f35"/>
+      <path d="M-6 -10 L6 -10 M-7 -4 L7 -4 M-7 2 L7 2 M-6 8 L6 8" stroke="#0b0c0e" stroke-width="1.5"/>
+    </g>
+
+    <!-- slitta picatinny -->
+    <path d="M104 148 L196 148 L218 334 L82 334 Z" fill="#0f1113"/>
+    <path d="M106.0 152.0 L194.0 152.0 L195.34444444444443 157.4 L104.65555555555557 157.4 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M108.0 152.8 L192.0 152.8" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M103.55555555555556 163.4 L196.44444444444446 163.4 L197.7888888888889 171.7 L102.21111111111111 171.7 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M105.55555555555556 164.2 L194.44444444444446 164.2" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M101.11111111111111 179.2 L198.88888888888889 179.2 L200.23333333333335 188.8 L99.76666666666667 188.8 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M103.11111111111111 180.0 L196.88888888888889 180.0" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M98.66666666666666 197.1 L201.33333333333334 197.1 L202.67777777777778 207.6 L97.32222222222222 207.6 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M100.66666666666666 197.9 L199.33333333333334 197.9" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M96.22222222222223 216.6 L203.77777777777777 216.6 L205.1222222222222 227.9 L94.87777777777778 227.9 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M98.22222222222223 217.4 L201.77777777777777 217.4" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M93.77777777777777 237.4 L206.22222222222223 237.4 L207.56666666666666 249.3 L92.43333333333334 249.3 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M95.77777777777777 238.2 L204.22222222222223 238.2" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M91.33333333333334 259.2 L208.66666666666666 259.2 L210.01111111111112 271.7 L89.9888888888889 271.7 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M93.33333333333334 260.0 L206.66666666666666 260.0" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M88.88888888888889 282.0 L211.11111111111111 282.0 L212.45555555555555 294.9 L87.54444444444445 294.9 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M90.88888888888889 282.8 L209.11111111111111 282.8" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+    <path d="M86.44444444444444 305.6 L213.55555555555554 305.6 L214.9 318.9 L85.1 318.9 Z" fill="url(#gRail)" stroke="#050607" stroke-width="1"/>
+    <path d="M88.44444444444444 306.4 L211.55555555555554 306.4" stroke="rgba(255,255,255,.22)" stroke-width="1"/>
+
+    <!-- leva di armamento (in fondo, vicino all'occhio) -->
+    <g filter="url(#fBevel)">
+      <path d="M118 530 L182 530 L192 600 L108 600 Z" fill="url(#gHandle)"/>
+      <path d="M92 560 L118 548 L124 588 L96 600 Z" fill="#23272c"/>
+      <path d="M208 560 L182 548 L176 588 L204 600 Z" fill="#23272c"/>
+      <path d="M186 552 L208 562 L204 590 L184 584 Z" fill="#c9502c"/>
+    </g>
+    <path d="M150 360 L150 528" stroke="rgba(0,0,0,.45)" stroke-width="2"/>
+    <!-- viti / perni -->
+    <g>
+      <circle cx="88" cy="430" r="6" fill="url(#gScrew)"/><circle cx="212" cy="430" r="6" fill="url(#gScrew)"/>
+      <circle cx="58" cy="590" r="7.5" fill="url(#gScrew)"/><circle cx="242" cy="590" r="7.5" fill="url(#gScrew)"/>
+      <path d="M84 430 L92 430 M54 590 L62 590" stroke="#0b0c0e" stroke-width="1.5"/>
+    </g>
+
+    <!-- attacco del red dot sulla slitta, con leva rapida -->
+    <g filter="url(#fBevel)">
+      <path d="M116 106 L184 106 L196 176 L104 176 Z" fill="#202328"/>
+      <path d="M196 132 L226 128 Q236 130 234 142 L230 170 L198 172 Z" fill="#2a2e34"/>
+      <path d="M200 138 L226 135 L224 160 L200 162 Z" fill="#151719"/>
+      <circle cx="212" cy="150" r="5" fill="url(#gScrew)"/>
+    </g>
+    <circle cx="122" cy="160" r="4.5" fill="url(#gScrew)"/><circle cx="178" cy="160" r="4.5" fill="url(#gScrew)"/>
+
+    <!-- corpo del red dot -->
+    <g filter="url(#fBevel)">
+      <path fill-rule="evenodd" fill="url(#gHous)"
+        d="M98 -2 H202 Q224 -2 224 20 V100 Q224 124 200 124 H100 Q76 124 76 100 V20 Q76 -2 98 -2 Z
+           M110 13 H190 Q206 13 206 29 V93 Q206 109 190 109 H110 Q94 109 94 93 V29 Q94 13 110 13 Z"/>
+    </g>
+    <path fill-rule="evenodd" fill="#000" opacity=".25" filter="url(#fMetal)"
+      d="M98 -2 H202 Q224 -2 224 20 V100 Q224 124 200 124 H100 Q76 124 76 100 V20 Q76 -2 98 -2 Z
+         M110 13 H190 Q206 13 206 29 V93 Q206 109 190 109 H110 Q94 109 94 93 V29 Q94 13 110 13 Z"/>
+    <!-- bordo interno della finestra (spessore) -->
+    <path fill="none" stroke="#050607" stroke-width="3" d="M110 13 H190 Q206 13 206 29 V93 Q206 109 190 109 H110 Q94 109 94 93 V29 Q94 13 110 13 Z"/>
+    <path fill="none" stroke="rgba(255,255,255,.10)" stroke-width="1.2" d="M111 16 H189 Q203 16 203 30 V92 Q203 106 189 106 H111 Q97 106 97 92 V30 Q97 16 111 16 Z"/>
+    <!-- lente con trattamento antiriflesso -->
+    <path d="M111 16 H189 Q203 16 203 30 V92 Q203 106 189 106 H111 Q97 106 97 92 V30 Q97 16 111 16 Z" fill="url(#gLens)"/>
+    <path d="M111 16 H189 Q203 16 203 30 V92 Q203 106 189 106 H111 Q97 106 97 92 V30 Q97 16 111 16 Z" fill="url(#gCoat)"/>
+    <path d="M114 20 L146 20 L108 70 L104 52 Z" fill="rgba(255,255,255,.06)"/>
+    <path d="M186 98 L198 82" stroke="rgba(255,255,255,.12)" stroke-width="2" stroke-linecap="round"/>
+    <!-- luce sul bordo superiore e ombra inferiore -->
+    <path d="M100 1 H200" stroke="rgba(255,255,255,.3)" stroke-width="1.5"/>
+    <path d="M96 121 H204" stroke="rgba(0,0,0,.6)" stroke-width="3"/>
+    <!-- pulsanti luminosità -->
+    <g filter="url(#fBevel)">
+      <rect x="224" y="30" width="16" height="26" rx="5" fill="#25292e"/>
+      <rect x="224" y="62" width="16" height="26" rx="5" fill="#25292e"/>
+    </g>
+    <path d="M228 43 H236 M232 39 V47 M228 75 H236" stroke="#8b939c" stroke-width="1.6"/>
+    <!-- viti del corpo -->
+    <circle cx="86" cy="10" r="3.5" fill="url(#gScrew)"/><circle cx="214" cy="10" r="3.5" fill="url(#gScrew)"/>
+    <circle cx="86" cy="114" r="3.5" fill="url(#gScrew)"/><circle cx="214" cy="114" r="3.5" fill="url(#gScrew)"/>
+    <!-- coperchio batteria sul lato -->
+    <g filter="url(#fBevel)"><rect x="60" y="42" width="16" height="40" rx="6" fill="#24282d"/></g>
+    <path d="M64 50 V74 M68 50 V74 M72 50 V74" stroke="#14161a" stroke-width="1.4"/>
+  </svg>
+
+  <div id="crosshair"><i class="ring"></i><i class="dot"></i></div>
+  <div id="hitmarker"><i></i><i></i><i></i><i></i></div>
+  <div id="dmgLayer"></div>
+  <div id="centerMsg"></div>
+
+  <div class="hud-bottom">
+    <button id="ammo" aria-label="Ricarica"><div id="ammoNum"><b id="ammoNow">12</b><span>/<i id="ammoMax">12</i></span></div><div id="ammoBullets"></div></button>
+    <button id="btnZoom" class="pill">1x</button>
+  </div>
+  <button id="btnFire" aria-label="Spara"></button>
+  <div id="tapHint">Tocca lo schermo per sparare · tocca le munizioni per ricaricare</div>
+
+  <div id="roundOverlay" hidden>
+    <p id="roTitle">ROUND VINTO</p>
+    <div id="roScore">1 - 0</div>
+    <p id="roSub">Prossimo round tra poco…</p>
+  </div>
+
+  <div id="menu" hidden>
+    <div class="menu-card">
+      <p class="tag">Menu (la partita continua)</p>
+      <button id="mResume" class="btn primary">Riprendi</button>
+      <button id="mDebug" class="btn">👁 Mostra zone colpibili: <b>NO</b></button>
+      <button id="mQuit" class="btn ghost danger">Esci dalla partita</button>
+    </div>
+  </div>
+
+  <div id="loading"><div class="spinner"></div><p id="loadingTxt">Avvio fotocamera…</p></div>
+</section>
+
+<!-- FINE -->
+<section id="end" class="screen menu-bg">
+  <div class="home-wrap center">
+    <h1 id="endTitle" class="end-title">VITTORIA</h1>
+    <div id="endScore" class="end-score"></div>
+    <p id="endSub" class="tag"></p>
+    <div id="stats" class="stats">
+      <div><b id="stShots">0</b><span>colpi sparati</span></div>
+      <div><b id="stHits">0</b><span>a segno</span></div>
+      <div><b id="stAcc">0%</b><span>precisione</span></div>
+      <div><b id="stHead">0</b><span>alla testa</span></div>
+    </div>
+    <button id="btnRematch" class="btn primary">Rivincita</button>
+    <button id="btnHome" class="btn ghost">Torna alla home</button>
+    <p id="endMsg" class="msg"></p>
+  </div>
+</section>
+
+<script src="lib/peerjs.min.js"></script>
+<script type="module" src="game.js?v=1797724155"></script>
+</body>
+</html>
