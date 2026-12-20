@@ -23,78 +23,34 @@ export function createGun(canvas) {
 
   const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 200);
 
-  // ---------- materiali ----------
-  const metal = new THREE.MeshStandardMaterial({ color: 0x3d424a, metalness: 0.75, roughness: 0.38 });
-  const metalDark = new THREE.MeshStandardMaterial({ color: 0x24272c, metalness: 0.7, roughness: 0.45 });
-  const polymer = new THREE.MeshStandardMaterial({ color: 0x2b2e33, metalness: 0.2, roughness: 0.7 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, metalness: 0.3, roughness: 0.8 });
-  const accent = new THREE.MeshStandardMaterial({ color: 0xc8502c, metalness: 0.4, roughness: 0.45 });
-  const glass = new THREE.MeshStandardMaterial({
-    color: 0x9fd0ff, metalness: 0.9, roughness: 0.04, transparent: true, opacity: 0.1, envMapIntensity: 1.6, depthWrite: false,
+  // ---------- materiali: alluminio anodizzato nero opaco, come i mirini veri ----------
+  const anod = new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.55, roughness: 0.5 });
+  const anodEdge = new THREE.MeshStandardMaterial({ color: 0x2a2d31, metalness: 0.65, roughness: 0.4 });
+  const rubber = new THREE.MeshStandardMaterial({ color: 0x111214, metalness: 0.0, roughness: 0.9 });
+  const steel = new THREE.MeshStandardMaterial({ color: 0x55595f, metalness: 0.9, roughness: 0.3 });
+  const glassFront = new THREE.MeshStandardMaterial({
+    color: 0x6fb8a8, metalness: 1.0, roughness: 0.02, transparent: true, opacity: 0.12, envMapIntensity: 2.0, depthWrite: false,
+  });
+  const glassRear = new THREE.MeshStandardMaterial({
+    color: 0xb090ff, metalness: 1.0, roughness: 0.02, transparent: true, opacity: 0.05, envMapIntensity: 1.5, depthWrite: false,
   });
 
   const gun = new THREE.Group();
   scene.add(gun);
-  const box = (w, h, d, mat, x, y, z, r = 0.15) => {
+  const box = (w, h, d, mat, x, y, z, r = 0.12) => {
     const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2, h / 2, d / 2)), mat);
     m.position.set(x, y, z);
     gun.add(m);
     return m;
   };
-  const cyl = (rt, rb, len, mat, x, y, z, axis = 'z', seg = 24) => {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, len, seg), mat);
+  const cyl = (rad, len, mat, x, y, z, axis = 'x', seg = 20) => {
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, len, seg), mat);
     if (axis === 'z') m.rotation.x = Math.PI / 2;
     if (axis === 'x') m.rotation.z = Math.PI / 2;
     m.position.set(x, y, z);
     gun.add(m);
     return m;
   };
-
-  // misure in cm. Asse del mirino: y = 0. Superficie della slitta: y = -2.6
-  const RAIL_Y = -2.6;
-
-  // castello superiore (parte da z=-9: più vicino all'occhio c'è solo il tubo del calcio, più in basso)
-  box(2.7, 3.6, 33, metal, 0, RAIL_Y - 0.5 - 1.8, -25.5, 0.35);
-  box(2.9, 1.0, 31, metalDark, 0, RAIL_Y - 4.4, -26, 0.35);
-  // tubo del calcio, sotto la linea di mira
-  cyl(1.15, 1.15, 10, metalDark, 0, RAIL_Y - 3.6, -4.5);
-  box(2.2, 2.2, 1.0, metalDark, 0, RAIL_Y - 3.0, -9.2, 0.3);
-  // finestra di espulsione (lato destro) e assistenza di chiusura
-  box(0.08, 1.4, 5.5, black, 1.53, RAIL_Y - 2.4, -17, 0.03);
-  box(0.25, 1.6, 0.8, metalDark, 1.62, RAIL_Y - 1.4, -13.6, 0.08);
-  cyl(0.55, 0.55, 1.4, metalDark, 1.9, RAIL_Y - 3.0, -10.5, 'x');
-  cyl(0.42, 0.42, 1.5, metal, 2.0, RAIL_Y - 3.0, -10.5, 'x');
-  // leva di armamento in fondo, vicino all'occhio
-  box(1.4, 0.7, 2.2, metalDark, 0, RAIL_Y - 0.9, -10.6, 0.12);
-  box(4.2, 0.7, 1.0, metalDark, 0, RAIL_Y - 0.9, -9.9, 0.2);
-  box(0.9, 0.5, 0.8, accent, 1.8, RAIL_Y - 0.7, -9.9, 0.12);
-
-  // paramano più largo, con slitta e feritoie
-  box(3.7, 3.9, 38, polymer, 0, RAIL_Y - 0.5 - 2.0, -61, 0.5);
-  for (let i = 0; i < 5; i++) {
-    const z = -48 - i * 6;
-    box(0.1, 0.8, 3.0, black, 1.86, RAIL_Y - 2.6, z, 0.05);
-    box(0.1, 0.8, 3.0, black, -1.86, RAIL_Y - 2.6, z, 0.05);
-  }
-  // canna e spegnifiamma
-  cyl(0.75, 0.75, 6, metalDark, 0, RAIL_Y - 2.4, -82);
-  cyl(0.95, 0.95, 4.5, metal, 0, RAIL_Y - 2.4, -86, 'z', 8);
-
-  // slitta picatinny: base + denti lungo tutto il castello e il paramano
-  box(2.2, 0.5, 70, metalDark, 0, RAIL_Y - 0.25, -44, 0.06);
-  for (let z = -10.5; z > -79; z -= 1.0) box(2.1, 0.3, 0.55, metal, 0, RAIL_Y + 0.05, z, 0.05);
-
-  // ---------- mirino olografico (finestra aperta) ----------
-  const SZ = -26;           // posizione del mirino lungo la canna
-  // base di attacco alla slitta con leva rapida
-  // (tutto sotto il bordo inferiore della finestra, così non copre la visuale)
-  box(2.9, 0.9, 7.0, metalDark, 0, RAIL_Y + 0.45, SZ + 0.6, 0.2);
-  box(0.5, 1.0, 2.6, metal, 1.7, RAIL_Y + 0.45, SZ + 1.6, 0.15);
-  // corpo con l'elettronica dietro la finestra, basso
-  box(3.2, 1.0, 3.0, metal, 0, RAIL_Y + 0.5, SZ + 3.6, 0.3);
-  box(0.4, 0.45, 0.5, metalDark, 1.75, RAIL_Y + 0.6, SZ + 3.0, 0.1);
-  box(0.4, 0.45, 0.5, metalDark, 1.75, RAIL_Y + 0.6, SZ + 4.0, 0.1);
-  // cornice: rettangolo arrotondato con il foro, estruso in profondità
   const rr = (w, h, r) => {
     const s = new THREE.Shape();
     const x = -w / 2, y = -h / 2;
@@ -104,15 +60,49 @@ export function createGun(canvas) {
     s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
     return s;
   };
-  const outer = rr(4.6, 3.9, 0.9);
-  outer.holes.push(rr(3.8, 3.1, 0.6));
-  const hood = new THREE.Mesh(new THREE.ExtrudeGeometry(outer, { depth: 3.4, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.1, bevelSegments: 3, curveSegments: 10 }), metal);
-  hood.position.set(0, 0.1, SZ - 1.7);
+
+  // Misure in cm. Asse di mira: y = 0. Il mirino è a 22 cm dall'occhio: finestra grande, cornice sottile.
+  const SZ = -22;
+  const RAIL_Y = -2.9;
+
+  // ---------- mirino olografico ----------
+  // cappuccio: cornice sottile con foro grande (si vede attraverso quasi tutto)
+  const hoodShape = rr(5.2, 4.3, 0.7);
+  hoodShape.holes.push(rr(4.6, 3.75, 0.45));
+  const hood = new THREE.Mesh(new THREE.ExtrudeGeometry(hoodShape, {
+    depth: 4.2, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 2, curveSegments: 12,
+  }), anod);
+  hood.position.set(0, 0.15, SZ - 2.1);
   gun.add(hood);
-  // vetro (davanti) con riflessi
-  const pane = new THREE.Mesh(new THREE.PlaneGeometry(3.85, 3.15), glass);
-  pane.position.set(0, 0.1, SZ - 1.55);
-  gun.add(pane);
+  // bordino anteriore leggermente più chiaro (cattura la luce)
+  const lipShape = rr(5.3, 4.4, 0.72);
+  lipShape.holes.push(rr(4.7, 3.82, 0.47));
+  const lip = new THREE.Mesh(new THREE.ExtrudeGeometry(lipShape, { depth: 0.25, bevelEnabled: false, curveSegments: 12 }), anodEdge);
+  lip.position.set(0, 0.15, SZ - 2.25);
+  gun.add(lip);
+  // vetri: anteriore con trattamento verde-azzurro, posteriore appena viola
+  const pf = new THREE.Mesh(new THREE.PlaneGeometry(4.62, 3.77), glassFront);
+  pf.position.set(0, 0.15, SZ - 1.6);
+  gun.add(pf);
+  const pr = new THREE.Mesh(new THREE.PlaneGeometry(4.62, 3.77), glassRear);
+  pr.position.set(0, 0.15, SZ + 1.4);
+  gun.add(pr);
+  // corpo basso con elettronica e pulsanti (sotto il bordo della finestra)
+  box(4.0, 1.05, 6.4, anod, 0, RAIL_Y + 0.85, SZ + 0.8, 0.3);
+  box(3.0, 0.4, 1.8, anodEdge, 0, RAIL_Y + 1.2, SZ + 3.2, 0.15);
+  box(0.7, 0.3, 0.7, rubber, -0.8, RAIL_Y + 1.35, SZ + 3.2, 0.12);
+  box(0.7, 0.3, 0.7, rubber, 0.8, RAIL_Y + 1.35, SZ + 3.2, 0.12);
+  // vano batteria sul lato e leva di aggancio rapido
+  cyl(0.55, 0.7, anodEdge, -2.25, RAIL_Y + 0.9, SZ - 0.4);
+  box(0.4, 0.9, 2.4, anodEdge, 2.2, RAIL_Y + 0.35, SZ + 1.2, 0.15);
+  cyl(0.28, 0.5, steel, 2.45, RAIL_Y + 0.35, SZ + 1.2);
+  // base di attacco
+  box(2.6, 0.55, 6.8, anod, 0, RAIL_Y + 0.28, SZ + 0.8, 0.12);
+
+  // ---------- un pezzo di slitta e la parte alta del castello, che spariscono in basso ----------
+  box(2.1, 0.45, 30, anod, 0, RAIL_Y - 0.25, -22, 0.05);
+  for (let z = -8; z > -36; z -= 1.0) box(2.0, 0.28, 0.55, anodEdge, 0, RAIL_Y + 0.05, z, 0.04);
+  box(2.8, 3.0, 30, anod, 0, RAIL_Y - 2.0, -22, 0.4);
 
   // ---------- animazioni ----------
   let kick = 0, reload = 0, reloadTarget = 0, raf = 0;
