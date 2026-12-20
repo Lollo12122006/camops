@@ -105,23 +105,36 @@ export function createGun(canvas) {
   box(2.8, 3.0, 30, anod, 0, RAIL_Y - 2.0, -22, 0.4);
 
   // ---------- animazioni ----------
-  let kick = 0, reload = 0, reloadTarget = 0, raf = 0;
+  // il rinculo segue il tempo, non i frame: se il telefono perde un frame (l'analisi dello sparo
+  // blocca per qualche decina di ms) l'arma riparte da dove era, senza scatti
+  let kickT = -1, reload = 0, reloadTarget = 0, raf = 0, last = 0;
   const rest = { y: 0, z: 0 };
-  function apply() {
-    gun.position.set(0, rest.y - reload * 5, rest.z + kick * 1.6);
-    gun.rotation.set(kick * 0.045 - reload * 0.25, 0, reload * 0.55);
+  const KICK_UP = 0.045, KICK_BACK = 0.22;
+  function kickAmount() {
+    if (kickT < 0) return 0;
+    if (kickT < KICK_UP) { const u = kickT / KICK_UP; return u * (2 - u); }
+    const u = (kickT - KICK_UP) / KICK_BACK;
+    if (u >= 1) return 0;
+    return 1 - u * u * (3 - 2 * u);
   }
-  function tick() {
+  function apply() {
+    const k = kickAmount();
+    gun.position.set(0, rest.y - reload * 5 - k * 0.12, rest.z + k * 1.1);
+    gun.rotation.set(k * 0.03 - reload * 0.25, 0, reload * 0.55);
+  }
+  function tick(now) {
     raf = 0;
-    kick *= 0.78;
-    if (kick < 0.002) kick = 0;
-    reload += (reloadTarget - reload) * 0.2;
+    const dt = Math.min(0.033, Math.max(0, (now - last) / 1000));
+    last = now;
+    if (kickT >= 0) { kickT += dt; if (kickT > KICK_UP + KICK_BACK) kickT = -1; }
+    const f = 1 - Math.exp(-dt * 12);
+    reload += (reloadTarget - reload) * f;
     if (Math.abs(reloadTarget - reload) < 0.002) reload = reloadTarget;
     apply();
     renderer.render(scene, camera);
-    if (kick || reload !== reloadTarget) raf = requestAnimationFrame(tick);
+    if (kickT >= 0 || reload !== reloadTarget) raf = requestAnimationFrame(tick);
   }
-  const animate = () => { if (!raf) raf = requestAnimationFrame(tick); };
+  const animate = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
 
   function resize() {
     const w = canvas.clientWidth || innerWidth, h = canvas.clientHeight || innerHeight;
@@ -138,7 +151,7 @@ export function createGun(canvas) {
 
   return {
     resize,
-    recoil() { kick = 1; animate(); },
+    recoil() { kickT = 0; animate(); },
     setReloading(on) { reloadTarget = on ? 1 : 0; animate(); },
   };
 }

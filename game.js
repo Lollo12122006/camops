@@ -142,17 +142,33 @@ function setLoading(txt) {
 }
 
 // ---------- analisi dell'immagine ----------
-function grabCrop(scale) {
+// fotogramma congelato al momento dello sparo: l'analisi lavora su questo, non sul video che va avanti
+const snap = document.createElement('canvas');
+const sctx = snap.getContext('2d');
+let snapRegion = null; // { x, y, S } nel video
+function takeSnapshot() {
+  const vw = video.videoWidth, vh = video.videoHeight;
+  if (!vw || !vh) { snapRegion = null; return; }
+  const S = Math.max(160, Math.min(vw, vh) / ZOOMS[zoomIdx]);
+  const x = (vw - S) / 2, y = (vh - S) / 2, px = Math.round(Math.min(S, 1080));
+  if (snap.width !== px) { snap.width = px; snap.height = px; }
+  sctx.drawImage(video, x, y, S, S, 0, 0, px, px);
+  snapRegion = { x, y, S };
+}
+function grabCrop(scale, fromSnap = false) {
   const vw = video.videoWidth, vh = video.videoHeight;
   const S = Math.max(160, (Math.min(vw, vh) * scale) / ZOOMS[zoomIdx]);
   const sx = (vw - S) / 2, sy = (vh - S) / 2;
-  cctx.drawImage(video, sx, sy, S, S, 0, 0, CROP_PX, CROP_PX);
+  if (fromSnap && snapRegion) {
+    const k = snap.width / snapRegion.S;
+    cctx.drawImage(snap, (sx - snapRegion.x) * k, (sy - snapRegion.y) * k, S * k, S * k, 0, 0, CROP_PX, CROP_PX);
+  } else cctx.drawImage(video, sx, sy, S, S, 0, 0, CROP_PX, CROP_PX);
   return { sx, sy, S };
 }
 
-function analyze(scale, { det = true, pose = false } = {}) {
+function analyze(scale, { det = true, pose = false, fromSnap = false } = {}) {
   if (!segmenter || video.readyState < 2 || !video.videoWidth) return null;
-  const r = { region: grabCrop(scale), mask: null, mw: 0, mh: 0, boxes: [], poses: [] };
+  const r = { region: grabCrop(scale, fromSnap), mask: null, mw: 0, mh: 0, boxes: [], poses: [] };
   try {
     segmenter.segment(crop, (res) => {
       const m = res.categoryMask;
@@ -286,11 +302,13 @@ function zoneOf(r) {
 }
 
 // ---------- loop: mirino giallo quando sei su una persona ----------
-let lastLoop = 0, loopTick = 0, lockUntil = 0;
+let lastLoop = 0, loopTick = 0, lockUntil = 0, quietUntil = 0;
 function loop(t) {
   if (!loopOn) return;
   requestAnimationFrame(loop);
   if (t - lastLoop < (debug ? 180 : 140)) return;
+  // subito dopo uno sparo lascio il telefono libero, così il rinculo è fluido
+  if (performance.now() < quietUntil) return;
   lastLoop = t;
   // con la vista 👁 analizzo sempre l'inquadratura intera, così la colorazione non salta
   const scale = debug ? 1.0 : LOOP_SCALES[loopTick++ % LOOP_SCALES.length];
@@ -429,22 +447,11 @@ function applyZoom() {
 }
 
 // ---------- sparo ----------
-function fire() {
-  if (!st.live || st.reloading) return;
-  const now = performance.now();
-  if (now - st.lastShot < FIRE_COOLDOWN_MS) return;
-  if (st.ammo <= 0) { beep(180, 0.05, 0.15); reload(); return; }
-  st.lastShot = now;
-  st.ammo--; st.shots++;
-  $('tapHint').classList.add('gone');
-  sndShot();
-  flashClass($('muzzle'), 'on', 60);
-  flashClass($('gun'), 'recoil', 70);
-  gun3d && gun3d.recoil();
-
+function resolveShot(shotRound, shotRole) {
+  if (!st.live || st.round !== shotRound || role !== shotRole) return;
   let zone = null, used = null;
   for (const sc of SCALES_SHOT) {
-    const r = analyze(sc, { det: true, pose: true });
+    const r = analyze(sc, { det: true, pose: true, fromSnap: true });
     if (r) used = r;
     zone = zoneOf(r);
     if (zone) break;
@@ -474,6 +481,29 @@ function fire() {
       if (enemyHp() === 0) roundOver(true);
     }
   }
+  renderHud();
+}
+
+
+function fire() {
+  if (!st.live || st.reloading) return;
+  const now = performance.now();
+  if (now - st.lastShot < FIRE_COOLDOWN_MS) return;
+  if (st.ammo <= 0) { beep(180, 0.05, 0.15); reload(); return; }
+  st.lastShot = now;
+  st.ammo--; st.shots++;
+  $('tapHint').classList.add('gone');
+  sndShot();
+  flashClass($('muzzle'), 'on', 60);
+  flashClass($('gun'), 'recoil', 70);
+  gun3d && gun3d.recoil();
+  quietUntil = now + 450;
+
+  // congelo il fotogramma adesso (la mira è questa), poi analizzo dopo che il rinculo
+  // è comparso a schermo: così lo sparo non fa scattare l'animazione
+  takeSnapshot();
+  const shotRound = st.round, shotRole = role;
+  requestAnimationFrame(() => setTimeout(() => resolveShot(shotRound, shotRole), 0));
   if (st.ammo === 0) setTimeout(reload, 250);
   renderHud();
 }
