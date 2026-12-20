@@ -1,4 +1,4 @@
-import { createGun } from './gun3d.js';
+import { createGun } from './gun3d.js?v=2';
 import { FilesetResolver, PoseLandmarker, ObjectDetector, ImageSegmenter } from './lib/vision_bundle.mjs';
 
 // ---------- regole ----------
