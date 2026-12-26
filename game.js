@@ -1,4 +1,4 @@
-import { createGun } from './gun3d.js?v=3';
+import { createGun } from './gun3d.js?v=4';
 import { FilesetResolver, PoseLandmarker, ObjectDetector, ImageSegmenter } from './lib/vision_bundle.mjs';
 
 // ---------- regole ----------
@@ -11,7 +11,6 @@ const PEER_PREFIX = 'camops-v1-';
 const ZOOMS = [1, 2, 3];
 // porzioni del fotogramma analizzate (lato del quadrato centrale / lato corto del video).
 // Le più piccole "ingrandiscono" il centro: le persone lontane diventano grandi per i modelli.
-const SCALES_SHOT = [0.3, 0.55, 1.0];
 const LOOP_SCALES = [0.3, 1.0, 0.55];
 const CROP_PX = 512;
 const AIM_ASSIST = 0.025;   // raggio di tolleranza attorno al puntino, in frazione dell'area analizzata
@@ -114,13 +113,23 @@ async function loadModels() {
       runningMode: 'IMAGE', scoreThreshold: 0.25, maxResults: 5, categoryAllowlist: ['person'],
     }), 'CPU');
   }
-  if (!landmarker) {
-    landmarker = await make((delegate) => PoseLandmarker.createFromOptions(fileset, {
+}
+// il modello della posa serve solo alla vista 👁: lo carico quando la accendi
+// (la prima esecuzione blocca il telefono per qualche secondo, quindi la faccio subito, non al primo sparo)
+let posePromise = null;
+function loadPose() {
+  if (landmarker || posePromise) return posePromise;
+  posePromise = (async () => {
+    const fileset = await FilesetResolver.forVisionTasks('./wasm');
+    const lm = await make((delegate) => PoseLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: './models/pose_landmarker_lite.task', delegate },
       runningMode: 'IMAGE', numPoses: 2,
       minPoseDetectionConfidence: 0.3, minPosePresenceConfidence: 0.3,
     }), 'GPU');
-  }
+    try { lm.detect(crop); } catch {}
+    landmarker = lm;
+  })().catch((e) => { console.warn(e); posePromise = null; });
+  return posePromise;
 }
 
 let enginePromise = null;
@@ -131,6 +140,8 @@ function initEngine() {
       await startCamera();
       setLoading('Carico il riconoscimento persone… (solo la prima volta ci vuole un po\')');
       await loadModels();
+      // primo giro a vuoto: la prima esecuzione è lenta, meglio adesso che al primo sparo
+      try { grabCrop(1.0); segmenter.segment(crop, () => {}); detector.detect(crop); } catch {}
       engineReady = true;
     })().catch((e) => { enginePromise = null; throw e; });
   }
@@ -303,6 +314,7 @@ function zoneOf(r) {
 
 // ---------- loop: mirino giallo quando sei su una persona ----------
 let lastLoop = 0, loopTick = 0, lockUntil = 0, quietUntil = 0, lastEnv = 0;
+let lastHit = { zone: null, scale: 0.55, t: -1e9 };
 const envCanvas = document.createElement('canvas');
 envCanvas.width = envCanvas.height = 8;
 const envCtx = envCanvas.getContext('2d', { willReadFrequently: true });
@@ -318,15 +330,16 @@ function sampleEnv() {
 function loop(t) {
   if (!loopOn) return;
   requestAnimationFrame(loop);
-  if (t - lastLoop < (debug ? 180 : 140)) return;
+  if (t - lastLoop < (debug ? 200 : 180)) return;
   // subito dopo uno sparo lascio il telefono libero, così il rinculo è fluido
   if (performance.now() < quietUntil) return;
   lastLoop = t;
   // con la vista 👁 analizzo sempre l'inquadratura intera, così la colorazione non salta
   const scale = debug ? 1.0 : LOOP_SCALES[loopTick++ % LOOP_SCALES.length];
-  const r = analyze(scale, { det: true, pose: debug });
+  const r = analyze(scale, { det: true, pose: debug && !!landmarker });
   if (!r) return;
-  if (zoneOf(r)) lockUntil = t + 450;
+  const z = zoneOf(r);
+  if (z) { lockUntil = t + 450; lastHit = { zone: z, scale, t: performance.now() }; }
   if (gun3d && t - lastEnv > 700) { lastEnv = t; sampleEnv(); }
   $('crosshair').classList.toggle('target', st.live && lockUntil > t);
   if (debug) { lastDebug = r; drawDebug(); }
@@ -520,15 +533,14 @@ function askMotion() {
 function paintAimSetting() { $('mAim').querySelector('b').textContent = autoAim ? 'SÌ' : 'NO'; }
 
 // ---------- sparo ----------
-function resolveShot(shotRound, shotRole) {
+function resolveShot(shotRound, shotRole, shotAt) {
   if (!st.live || st.round !== shotRound || role !== shotRole) return;
-  let zone = null, used = null;
-  for (const sc of SCALES_SHOT) {
-    const r = analyze(sc, { det: true, pose: true, fromSnap: true });
-    if (r) used = r;
-    zone = zoneOf(r);
-    if (zone) break;
-  }
+  // scala: quella dove il riconoscimento continuo ha visto la persona per ultimo
+  const sc = shotAt - lastHit.t < 1200 ? lastHit.scale : 0.55;
+  const used = analyze(sc, { det: true, pose: false, fromSnap: true });
+  let zone = zoneOf(used);
+  // se il fotogramma dello sparo non basta, vale una conferma del riconoscimento continuo appena prima
+  if (!zone && shotAt - lastHit.t < 260) zone = lastHit.zone;
   if (debug && used) { lastDebug = used; drawDebug(); }
 
   if (zone) {
@@ -576,7 +588,7 @@ function fire() {
   // è comparso a schermo: così lo sparo non fa scattare l'animazione
   takeSnapshot();
   const shotRound = st.round, shotRole = role;
-  requestAnimationFrame(() => setTimeout(() => resolveShot(shotRound, shotRole), 0));
+  requestAnimationFrame(() => setTimeout(() => resolveShot(shotRound, shotRole, now), 0));
   if (st.ammo === 0) setTimeout(reload, 250);
   renderHud();
 }
@@ -1096,6 +1108,7 @@ $('btnMenu').onclick = () => { $('menu').hidden = false; };
 $('mResume').onclick = () => { $('menu').hidden = true; };
 $('mDebug').onclick = () => {
   debug = !debug; lastDebug = null;
+  if (debug) loadPose();
   octx.clearRect(0, 0, innerWidth, innerHeight);
   $('legend').classList.toggle('on', debug);
   $('mDebug').querySelector('b').textContent = debug ? 'SÌ' : 'NO';

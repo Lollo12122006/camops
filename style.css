@@ -178,7 +178,7 @@ input:focus { border-color: #ff5a36; }
 #crosshair.target .t { transform: translateY(3px); } #crosshair.target .b { transform: translateY(-3px); }
 #crosshair.target .l { transform: translateX(3px); } #crosshair.target .r { transform: translateX(-3px); }
 .has3d #crosshair .ring, .has3d #crosshair .dot { opacity: 0; transition: opacity .12s; }
-.has3d.ads #crosshair .ring, .has3d.ads #crosshair .dot { opacity: 1; transition-delay: .14s; }
+.has3d.ads #crosshair .dot { opacity: .55; transition-delay: .14s; }   /* in mira conta il mirino della pistola */
 .has3d.ads #crosshair b { opacity: 0; }
 .has3d #crosshair .ring { width: 18px; height: 18px; left: -9px; top: -9px; }
 .has3d #crosshair .dot { width: 4px; height: 4px; left: -2px; top: -2px; }
@@ -304,3 +304,10 @@ input:focus { border-color: #ff5a36; }
 #gun3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; display: none; }
 .has3d #gun3d { display: block; }
 .has3d #gun { display: none; }
+/* in verticale il fondo dell'impugnatura sfuma (non c'è la mano) */
+@media (orientation: portrait) {
+  #gun3d {
+    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 84%, transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 0, #000 84%, transparent 100%);
+  }
+}
