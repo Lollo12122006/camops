@@ -168,6 +168,29 @@ input:focus { border-color: #ff5a36; }
 }
 #crosshair.target .ring { border-color: #ffe14d; width: 22px; height: 22px; left: -11px; top: -11px; box-shadow: 0 0 10px rgba(255,225,77,.9); }
 #crosshair.target .dot { background: #ffe14d; box-shadow: 0 0 8px 3px rgba(255,225,77,.9); }
+/* mirino da fianco: croce bianca sottile; in mira: punto rosso olografico */
+#crosshair b { position: absolute; background: #fff; box-shadow: 0 0 2px rgba(0,0,0,.8); transition: opacity .15s, transform .15s; }
+#crosshair .t, #crosshair .b { width: 2px; height: 9px; left: -1px; }
+#crosshair .l, #crosshair .r { width: 9px; height: 2px; top: -1px; }
+#crosshair .t { top: -15px; } #crosshair .b { top: 6px; } #crosshair .l { left: -15px; } #crosshair .r { left: 6px; }
+#crosshair .c { width: 2px; height: 2px; left: -1px; top: -1px; }
+#crosshair.target b { background: #ffe14d; }
+#crosshair.target .t { transform: translateY(3px); } #crosshair.target .b { transform: translateY(-3px); }
+#crosshair.target .l { transform: translateX(3px); } #crosshair.target .r { transform: translateX(-3px); }
+.has3d #crosshair .ring, .has3d #crosshair .dot { opacity: 0; transition: opacity .12s; }
+.has3d.ads #crosshair .ring, .has3d.ads #crosshair .dot { opacity: 1; transition-delay: .14s; }
+.has3d.ads #crosshair b { opacity: 0; }
+.has3d #crosshair .ring { width: 18px; height: 18px; left: -9px; top: -9px; }
+.has3d #crosshair .dot { width: 4px; height: 4px; left: -2px; top: -2px; }
+#game:not(.has3d) #crosshair b { display: none; }
+.has3d #muzzle { display: none; }
+#video, #cam { transition: transform .25s ease-out; }
+#btnAim {
+  position: absolute; z-index: 4; right: max(28px, calc(env(safe-area-inset-right) + 12px)); bottom: calc(env(safe-area-inset-bottom) + 212px);
+  width: 60px; height: 60px; border-radius: 50%; border: 2px solid rgba(255,255,255,.7); background: rgba(0,0,0,.25);
+  display: flex; align-items: center; justify-content: center; padding: 0;
+}
+#btnAim.on { background: rgba(255,60,60,.45); border-color: #fff; }
 
 #hitmarker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; z-index: 5; }
 #hitmarker.on { opacity: 1; }
@@ -261,6 +284,7 @@ input:focus { border-color: #ff5a36; }
   .bar-box { max-width: 34%; }
   .hud-top { justify-content: space-between; }
   #btnFire { width: 74px; height: 74px; bottom: calc(env(safe-area-inset-bottom) + 84px); }
+  #btnAim { width: 54px; height: 54px; right: max(26px, calc(env(safe-area-inset-right) + 10px)); bottom: calc(env(safe-area-inset-bottom) + 172px); }
   .icon-btn { top: calc(env(safe-area-inset-top) + 44px); }
   #netMsg { top: calc(env(safe-area-inset-top) + 48px); }
   #legend { top: calc(env(safe-area-inset-top) + 50px); }
@@ -280,14 +304,3 @@ input:focus { border-color: #ff5a36; }
 #gun3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; display: none; }
 .has3d #gun3d { display: block; }
 .has3d #gun { display: none; }
-/* la parte bassa dell'arma sfuma nell'immagine della fotocamera: resta in vista quasi solo il mirino */
-#gun3d {
-  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 58%, transparent 80%);
-  mask-image: linear-gradient(to bottom, #000 0, #000 58%, transparent 80%);
-}
-@media (orientation: landscape) {
-  #gun3d {
-    -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 64%, transparent 92%);
-    mask-image: linear-gradient(to bottom, #000 0, #000 64%, transparent 92%);
-  }
-}

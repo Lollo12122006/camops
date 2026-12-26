@@ -1,4 +1,4 @@
-import { createGun } from './gun3d.js?v=2';
+import { createGun } from './gun3d.js?v=3';
 import { FilesetResolver, PoseLandmarker, ObjectDetector, ImageSegmenter } from './lib/vision_bundle.mjs';
 
 // ---------- regole ----------
@@ -149,7 +149,7 @@ let snapRegion = null; // { x, y, S } nel video
 function takeSnapshot() {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) { snapRegion = null; return; }
-  const S = Math.max(160, Math.min(vw, vh) / ZOOMS[zoomIdx]);
+  const S = Math.max(160, Math.min(vw, vh) / curZoom());
   const x = (vw - S) / 2, y = (vh - S) / 2, px = Math.round(Math.min(S, 1080));
   if (snap.width !== px) { snap.width = px; snap.height = px; }
   sctx.drawImage(video, x, y, S, S, 0, 0, px, px);
@@ -157,7 +157,7 @@ function takeSnapshot() {
 }
 function grabCrop(scale, fromSnap = false) {
   const vw = video.videoWidth, vh = video.videoHeight;
-  const S = Math.max(160, (Math.min(vw, vh) * scale) / ZOOMS[zoomIdx]);
+  const S = Math.max(160, (Math.min(vw, vh) * scale) / curZoom());
   const sx = (vw - S) / 2, sy = (vh - S) / 2;
   if (fromSnap && snapRegion) {
     const k = snap.width / snapRegion.S;
@@ -302,7 +302,19 @@ function zoneOf(r) {
 }
 
 // ---------- loop: mirino giallo quando sei su una persona ----------
-let lastLoop = 0, loopTick = 0, lockUntil = 0, quietUntil = 0;
+let lastLoop = 0, loopTick = 0, lockUntil = 0, quietUntil = 0, lastEnv = 0;
+const envCanvas = document.createElement('canvas');
+envCanvas.width = envCanvas.height = 8;
+const envCtx = envCanvas.getContext('2d', { willReadFrequently: true });
+function sampleEnv() {
+  try {
+    envCtx.drawImage(video, 0, 0, 8, 8);
+    const d = envCtx.getImageData(0, 0, 8, 8).data;
+    let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    gun3d.setEnv(r / 64, g / 64, b / 64);
+  } catch {}
+}
 function loop(t) {
   if (!loopOn) return;
   requestAnimationFrame(loop);
@@ -315,6 +327,7 @@ function loop(t) {
   const r = analyze(scale, { det: true, pose: debug });
   if (!r) return;
   if (zoneOf(r)) lockUntil = t + 450;
+  if (gun3d && t - lastEnv > 700) { lastEnv = t; sampleEnv(); }
   $('crosshair').classList.toggle('target', st.live && lockUntil > t);
   if (debug) { lastDebug = r; drawDebug(); }
 }
@@ -335,7 +348,7 @@ function drawDebug() {
   if (!debug || !r || !r.mask) return;
   const persons = r.boxes.filter((b) => b.score >= MIN_PERSON_SCORE);
   if (!persons.length) return;
-  const vw = video.videoWidth, vh = video.videoHeight, z = ZOOMS[zoomIdx];
+  const vw = video.videoWidth, vh = video.videoHeight, z = curZoom();
   const s0 = Math.max(innerWidth / vw, innerHeight / vh) * z;
   const k = r.region.S / CROP_PX;
   const X = (u) => innerWidth / 2 + (r.region.sx + u * k - vw / 2) * s0;
@@ -387,6 +400,16 @@ function sndShot() {
   og.gain.setValueAtTime(0.8, t); og.gain.exponentialRampToValueAtTime(0.01, t + 0.14);
   o.connect(og).connect(a.destination); o.start(t); o.stop(t + 0.15);
 }
+// clic metallico (rumore filtrato)
+function sndClick(freq, len = 0.06) {
+  const a = audio(), t = a.currentTime;
+  const buf = a.createBuffer(1, Math.floor(a.sampleRate * len), a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 6);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = 3;
+  const g = a.createGain(); g.gain.value = 1.2;
+  src.connect(f).connect(g).connect(a.destination); src.start(t);
+}
 function beep(freq, dur = 0.08, vol = 0.25, type = 'square') {
   const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
   o.type = type; o.frequency.value = freq;
@@ -399,6 +422,7 @@ const vibrate = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catc
 const bullets = $('ammoBullets');
 for (let i = 0; i < MAG_SIZE; i++) bullets.appendChild(document.createElement('i'));
 function renderHud() {
+  updateAds();
   const me = myHp(), en = enemyHp();
   $('meHp').style.width = (me / st.maxHp) * 100 + '%';
   $('meHpTxt').textContent = me;
@@ -440,11 +464,60 @@ function damageNumber(dmg, zone) {
   $('dmgLayer').appendChild(el);
   setTimeout(() => el.remove(), 850);
 }
+const ADS_ZOOM = 1.3;
+const curZoom = () => ZOOMS[zoomIdx] * (ads ? ADS_ZOOM : 1);
 function applyZoom() {
-  const z = ZOOMS[zoomIdx];
+  const z = curZoom();
   video.style.transform = z === 1 ? '' : `scale(${z})`;
-  $('btnZoom').textContent = z + 'x';
+  $('btnZoom').textContent = ZOOMS[zoomIdx] + 'x';
 }
+
+// ---------- mira col mirino ----------
+// si entra in mira quando il telefono resta fermo (giroscopio) oppure col pulsante 🎯
+let ads = false, adsLock = false, steady = false, motionOk = false;
+let autoAim = localStorage.getItem('camops-autoaim') !== '0';
+let rotSmooth = 0, steadySince = 0, shakySince = 0, lastMotion = 0;
+function setAds(on) {
+  if (on === ads) return;
+  ads = on;
+  $('game').classList.toggle('ads', on);
+  $('btnAim').classList.toggle('on', on);
+  gun3d && gun3d.setAim(on);
+  applyZoom();
+}
+function updateAds() {
+  const want = st.live && !st.reloading && (adsLock || (autoAim && motionOk && steady));
+  setAds(want);
+}
+function onMotion(e) {
+  const r = e.rotationRate;
+  if (!r || r.alpha == null) return;
+  const now = performance.now();
+  motionOk = true; lastMotion = now;
+  const a = r.alpha || 0, b = r.beta || 0, g = r.gamma || 0;   // gradi al secondo
+  const mag = Math.sqrt(a * a + b * b + g * g);
+  rotSmooth += (mag - rotSmooth) * 0.25;
+  // giro orizzontale / verticale rispetto allo schermo, per far "seguire" l'arma con un po' di ritardo
+  const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  let yaw = g, pitch = b;
+  if (ang === 90) { yaw = b; pitch = -g; } else if (ang === -90 || ang === 270) { yaw = -b; pitch = g; }
+  gun3d && gun3d.setMotion(yaw, pitch);
+  // i tocchi per sparare fanno tremare il telefono: subito dopo uno sparo non cambio stato
+  if (now - st.lastShot < 300) return;
+  if (rotSmooth < 14) { shakySince = 0; if (!steadySince) steadySince = now; if (now - steadySince > 350) steady = true; }
+  else if (rotSmooth > 38) { steadySince = 0; if (!shakySince) shakySince = now; if (now - shakySince > 120) steady = false; }
+  updateAds();
+}
+addEventListener('devicemotion', onMotion);
+// su iPhone il giroscopio va chiesto con un tocco
+function askMotion() {
+  try {
+    if (window.DeviceMotionEvent && typeof DeviceMotionEvent.requestPermission === 'function') {
+      DeviceMotionEvent.requestPermission().catch(() => {});
+    }
+  } catch {}
+}
+function paintAimSetting() { $('mAim').querySelector('b').textContent = autoAim ? 'SÌ' : 'NO'; }
 
 // ---------- sparo ----------
 function resolveShot(shotRound, shotRole) {
@@ -511,15 +584,20 @@ function fire() {
 function reload() {
   if (st.reloading || st.ammo === MAG_SIZE) return;
   st.reloading = true;
+  const r = st.round;
   $('gun').classList.add('reloading');
-  gun3d && gun3d.setReloading(true);
-  beep(420, 0.05, 0.12);
+  updateAds();
+  gun3d && gun3d.reload(RELOAD_MS);
+  // caricatore fuori, caricatore dentro, otturatore
+  setTimeout(() => sndClick(900, 0.05), RELOAD_MS * 0.16);
+  setTimeout(() => sndClick(500, 0.07), RELOAD_MS * 0.66);
+  setTimeout(() => sndClick(1400, 0.06), RELOAD_MS * 0.8);
   renderHud();
   setTimeout(() => {
+    if (st.round !== r) return;
     st.reloading = false; st.ammo = MAG_SIZE;
     $('gun').classList.remove('reloading');
-    gun3d && gun3d.setReloading(false);
-    beep(700, 0.05, 0.12);
+    updateAds();
     renderHud();
   }, RELOAD_MS);
 }
@@ -546,6 +624,7 @@ async function enterGame() {
   show('game');
   resizeOverlay();
   gun3d && gun3d.resize();
+  gun3d && gun3d.start();
   applyZoom();
   try {
     await initEngine();
@@ -587,7 +666,8 @@ async function startMatch(r, m) {
   });
   $('roundOverlay').hidden = true;
   $('gun').classList.remove('reloading');
-  gun3d && gun3d.setReloading(false);
+  gun3d && gun3d.cancelReload();
+  adsLock = false; setAds(false);
   $('tapHint').textContent = 'Tocca lo schermo per sparare · tocca le munizioni per ricaricare';
   $('tapHint').classList.remove('gone');
   setTimeout(() => { if (!canFullscreen || !fsWorked || isFullscreen()) $('tapHint').classList.add('gone'); }, 6000);
@@ -908,6 +988,8 @@ function goHome() {
   stopNet();
   st.live = false; st.round = 0; st.starting = false;
   loopOn = false;
+  gun3d && gun3d.stop();
+  adsLock = false; setAds(false);
   stopCamera();
   enginePromise = null;
   try { wakeLock && wakeLock.release(); } catch {}
@@ -964,14 +1046,14 @@ setupSeg('segRounds', 'camops-rounds', 'rounds');
 setupSeg('segHp', 'camops-hp', 'hp');
 
 $('btnCreate').onclick = () => {
-  saveName(); audio(); goFullscreen();
+  saveName(); audio(); askMotion(); goFullscreen();
   cfg.rounds = Number(localStorage.getItem('camops-rounds')) || cfg.rounds;
   cfg.hp = Number(localStorage.getItem('camops-hp')) || cfg.hp;
   st.myWins = st.enemyWins = 0; st.maxHp = cfg.hp;
   hostGame();
 };
 $('btnJoin').onclick = () => {
-  saveName(); audio();
+  saveName(); audio(); askMotion();
   const code = $('codeInput').value.trim().toUpperCase();
   if (code.length !== 4) { $('homeMsg').textContent = 'Il codice è di 4 caratteri.'; return; }
   goFullscreen();
@@ -980,7 +1062,7 @@ $('btnJoin').onclick = () => {
 };
 $('codeInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnJoin').click(); });
 $('btnTraining').onclick = () => {
-  saveName(); audio(); goFullscreen();
+  saveName(); audio(); askMotion(); goFullscreen();
   role = 'training'; enemyName = 'Bersaglio'; finalized = true;
   startMatch(st.round + 1, { hp: 100, rounds: 1, sh: 0, sg: 0 });
 };
@@ -998,6 +1080,18 @@ $('game').addEventListener('pointerdown', (e) => {
 });
 $('ammo').onclick = reload;
 $('btnZoom').onclick = () => { zoomIdx = (zoomIdx + 1) % ZOOMS.length; applyZoom(); };
+$('btnAim').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  // se ero in mira (anche automatica) esco e blocco; altrimenti entro e resto in mira
+  adsLock = !ads;
+  if (!adsLock) { steady = false; steadySince = performance.now() + 1500; }
+  updateAds();
+});
+$('mAim').onclick = () => {
+  autoAim = !autoAim; localStorage.setItem('camops-autoaim', autoAim ? '1' : '0');
+  paintAimSetting(); updateAds();
+};
+paintAimSetting();
 $('btnMenu').onclick = () => { $('menu').hidden = false; };
 $('mResume').onclick = () => { $('menu').hidden = true; };
 $('mDebug').onclick = () => {
